@@ -1,10 +1,10 @@
 const axios = require("axios");
-const cheerio = require("cheerio");
 
 const BASE_URL = "https://panel25.oyunyoneticisi.com/rank/rank_all.php?ip=95.173.173.81";
 
 async function fetchPlayers(retry = 2) {
   try {
+    const cheerio = await import("cheerio");
     const { data } = await axios.get(BASE_URL, { timeout: 8000 });
     const $ = cheerio.load(data);
     let players = [];
