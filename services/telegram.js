@@ -17,7 +17,7 @@ const TELEGRAM_CHAT_ID = process.env.TELEGRAM_CHAT_ID;
 // TELEGRAM BİLDİRİMİ
 // --------------------------------------------------
 
-const sendTelegramAlert = async (message) => {
+const sendTelegramAlert = async (message, timeout = 10000) => {
   // Yerel ortamda gerçek Telegram mesajı gönderme.
   if (!IS_PRODUCTION) {
     return {
@@ -68,7 +68,7 @@ Zaman: ${new Date().toLocaleString("tr-TR", {
         text
       },
       {
-        timeout: 10000
+        timeout
       }
     );
 

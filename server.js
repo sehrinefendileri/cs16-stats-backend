@@ -31,11 +31,14 @@ for (const name of required) {
 }
 
 const { pool, initDB } = require("./config/database");
+const criticalAlert = require("./services/criticalAlert");
 const { rateLimit, cleanRateMap } = require("./middleware/rateLimit");
 const webRoutes = require("./routes/web");
 const apiRoutes = require("./routes/api");
 const adminRoutes = require("./routes/admin");
+
 const app = express();
+
 if (hosted) app.set("trust proxy", 1);
 
 // --------------------------------------------------
@@ -59,13 +62,18 @@ app.get("/background.jpeg", (req, res) => {
   );
 });
 
+// --------------------------------------------------
+// İSTEK SINIRLANDIRMA
+// --------------------------------------------------
 
 let nextCleanup = 0;
+
 app.use((req, res, next) => {
   if (Date.now() >= nextCleanup) {
     cleanRateMap();
     nextCleanup = Date.now() + 60000;
   }
+
   if (!rateLimit(req)) {
     return res
       .status(429)
@@ -93,6 +101,8 @@ app.get("/health", async (req, res) => {
       error.message
     );
 
+    await criticalAlert("Veritabanı sağlık kontrolü");
+
     return res.status(500).json({
       status: "error"
     });
@@ -107,14 +117,45 @@ app.use("/", webRoutes);
 app.use("/api", apiRoutes);
 app.use("/", adminRoutes);
 
+// --------------------------------------------------
+// KRİTİK HATA BİLDİRİMLERİ
+// --------------------------------------------------
+
+app.use(async (err, req, res, next) => {
+  const status = err.statusCode || err.status;
+
+  if (status >= 400 && status < 500) {
+    return next(err);
+  }
+
+  console.error("Beklenmedik uygulama hatası", err.name);
+
+  await criticalAlert("Uygulama isteği");
+
+  if (res.headersSent) {
+    return next(err);
+  }
+
+  return res.status(500).send("Sunucu hatası.");
+});
+
+// --------------------------------------------------
+// VERCEL DIŞA AKTARIM
+// --------------------------------------------------
 
 module.exports = app;
 
+// --------------------------------------------------
+// YEREL SUNUCU
+// --------------------------------------------------
+
 if (!hosted && require.main === module) {
   const port = Number(process.env.PORT || 3000);
+
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new Error("Geçersiz PORT");
   }
+
   initDB().then(() => {
     app.listen(port, "127.0.0.1", () => {
       console.log("Yerel sunucu: http://127.0.0.1:" + port);

@@ -1,3 +1,4 @@
+const criticalAlert = require("../services/criticalAlert");
 const express = require("express");
 const { pool } = require("../config/database");
 
@@ -95,6 +96,7 @@ router.get("/top3", async (req, res) => {
   } catch (err) {
     console.error("Top 3 API hatası:", err.message);
 
+    await criticalAlert("İlk üç oyuncu sorgusu");
     return res.status(500).json({
       players: [],
       error: "Top 3 verileri alınamadı."

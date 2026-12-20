@@ -1,3 +1,4 @@
+const criticalAlert = require("../services/criticalAlert");
 const express = require("express");
 const { pool } = require("../config/database");
 const { fetchAndSave } = require("../services/scheduler");
@@ -237,6 +238,7 @@ router.get("/status", verifyAdmin, async (req, res) => {
       err.message
     );
 
+    await criticalAlert("Yönetici durum sorgusu");
     return res.status(500).send(
       "Sistem durumu alınırken bir hata oluştu."
     );
@@ -342,6 +344,7 @@ router.get("/force-update", verifyAdmin, async (req, res) => {
     );
 
   } catch (err) {
+    await criticalAlert("Manuel güncelleme");
     console.error(
       "Manuel güncelleme hatası:",
       err.message
@@ -371,6 +374,7 @@ router.post("/cron/update", verifyAdmin.verifyCron, async (req, res) => {
     console.info("Cron:", status, result.playerCount ?? "");
     return res.json({ status, playerCount: result.playerCount });
   } catch {
+    await criticalAlert("Cron isteği");
     return res.status(500).json({ status: "failed" });
   }
 });

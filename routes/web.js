@@ -1,3 +1,4 @@
+const criticalAlert = require("../services/criticalAlert");
 const express = require("express");
 const { pool } = require("../config/database");
 const { getCache } = require("../services/scheduler");
@@ -613,6 +614,7 @@ router.get("/", async (req, res) => {
       err.message
     );
 
+    await criticalAlert("Sıralama sayfası");
     return res.status(500).send(
       "Sunucu hatası, lütfen daha sonra tekrar deneyin."
     );
