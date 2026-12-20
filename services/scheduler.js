@@ -3,7 +3,6 @@ const { pool } = require("../config/database");
 const fetchPlayers = require("./scraper");
 const sendAlertMail = require("./mailer");
 const sendTelegramAlert = require("./telegram");
-const { cleanRateMap } = require("../middleware/rateLimit");
 
 // --------------------------------------------------
 // ORTAM KONTROLÜ
@@ -21,6 +20,7 @@ let cache = {};
 const CACHE_LIMIT = 50;
 
 function getCache() {
+  cleanCache();
   return cache;
 }
 
@@ -39,7 +39,6 @@ function cleanCache() {
     });
   }
 
-  cleanRateMap();
 }
 
 // --------------------------------------------------
@@ -76,6 +75,18 @@ async function fetchAndSave() {
   let clientReleaseError = null;
 
   try {
+    client = await pool.connect();
+    await client.query("BEGIN");
+    transactionStarted = true;
+    // Ayrı Vercel örnekleri ve manuel istekler aynı işlem kilidini kullanır.
+    const lock = await client.query(
+      "SELECT pg_try_advisory_xact_lock(1616001, 1) AS locked"
+    );
+    if (!lock.rows[0].locked) {
+      await client.query("ROLLBACK");
+      transactionStarted = false;
+      return { success: false, skipped: true, reason: "Güncelleme devam ediyor." };
+    }
     const players = await fetchPlayers();
 
     if (!players || players.length < 5) {
@@ -93,7 +104,6 @@ async function fetchAndSave() {
       .update(JSON.stringify(sortedPlayers))
       .digest("hex");
 
-    client = await pool.connect();
 
     const lastHashRes = await client.query(`
       SELECT id, last_hash
@@ -103,6 +113,8 @@ async function fetchAndSave() {
     `);
 
     if (lastHashRes.rows[0]?.last_hash === newHash) {
+      await client.query("COMMIT");
+      transactionStarted = false;
       return {
         success: true,
         updated: false,
@@ -110,8 +122,6 @@ async function fetchAndSave() {
       };
     }
 
-    await client.query("BEGIN");
-    transactionStarted = true;
 
     for (const p of players) {
       await client.query(
@@ -247,66 +257,4 @@ async function fetchAndSave() {
   }
 }
 
-// --------------------------------------------------
-// OTOMATİK GÜNCELLEME ZAMANLAYICISI
-// --------------------------------------------------
-
-let schedulerHandles = null;
-
-function startSchedulers() {
-  if (!IS_PRODUCTION) {
-    console.log(
-      "🛡️ Yerel ortam: Otomatik zamanlayıcılar devre dışı."
-    );
-
-    return {
-      stop: () => {}
-    };
-  }
-
-  if (schedulerHandles) {
-    return schedulerHandles;
-  }
-
-  const fetchInterval = setInterval(() => {
-    fetchAndSave().catch((err) => {
-      console.error(
-        "❌ Otomatik güncelleme zamanlayıcısı hatası:",
-        err.message
-      );
-    });
-  }, 180000);
-
-  const cleanInterval = setInterval(() => {
-    try {
-      cleanCache();
-    } catch (err) {
-      console.error(
-        "❌ Önbellek temizleme hatası:",
-        err.message
-      );
-    }
-  }, 60000);
-
-  schedulerHandles = {
-    stop: () => {
-      clearInterval(fetchInterval);
-      clearInterval(cleanInterval);
-
-      schedulerHandles = null;
-    }
-  };
-
-  return schedulerHandles;
-}
-
-// --------------------------------------------------
-// DIŞA AKTARIM
-// --------------------------------------------------
-
-module.exports = {
-  fetchAndSave,
-  cleanCache,
-  startSchedulers,
-  getCache
-};
+module.exports = { fetchAndSave, cleanCache, getCache };

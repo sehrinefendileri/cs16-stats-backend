@@ -1,31 +1,18 @@
-const ADMIN_KEY = process.env.ADMIN_KEY;
+const { timingSafeEqual } = require("node:crypto");
 
-function checkAuth(req, res, next) {
-  // Yönetici anahtarı tanımlanmamışsa erişimi kesinlikle reddet.
-  if (
-    typeof ADMIN_KEY !== "string" ||
-    ADMIN_KEY.length === 0
-  ) {
-    console.error(
-      "⚠️ Güvenlik hatası: ADMIN_KEY tanımlanmamış."
-    );
-
-    return res.status(403).send("Erişim Reddedildi");
-  }
-
-  // İstek başlığındaki API anahtarını al.
-  const requestKey = req.get("x-api-key");
-
-  // Anahtar yoksa veya eşleşmiyorsa erişimi reddet.
-  if (
-    typeof requestKey !== "string" ||
-    requestKey.length === 0 ||
-    requestKey !== ADMIN_KEY
-  ) {
-    return res.status(403).send("Erişim Reddedildi");
-  }
-
-  next();
+function check(header, expected) {
+  return (req, res, next) => {
+    const key = Buffer.from(req.get(header) || "");
+    const secret = Buffer.from(expected || "");
+    if (!secret.length || key.length !== secret.length || !timingSafeEqual(key, secret)) {
+      return res.status(403).send("Erişim Reddedildi");
+    }
+    next();
+  };
 }
 
-module.exports = checkAuth;
+const { ADMIN_KEY, CRON_SECRET } = process.env;
+module.exports = check("x-api-key", ADMIN_KEY);
+// Geçiş sırasında eksik veya hatalı Cron ayarı yönetici erişimini etkilemez.
+const enabled = CRON_SECRET?.trim().length >= 32 && CRON_SECRET !== ADMIN_KEY;
+module.exports.verifyCron = check("x-cron-key", enabled ? CRON_SECRET : "");

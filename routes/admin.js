@@ -361,4 +361,18 @@ router.get("/force-update", verifyAdmin, async (req, res) => {
 // DIŞA AKTARIM
 // --------------------------------------------------
 
+router.post("/cron/update", verifyAdmin.verifyCron, async (req, res) => {
+  if (!IS_PRODUCTION) return res.sendStatus(403);
+  try {
+    const result = await fetchAndSave();
+    if (result.skipped) return res.status(409).json({ status: "busy" });
+    if (!result.success) return res.status(500).json({ status: "failed" });
+    const status = result.updated ? "updated" : "unchanged";
+    console.info("Cron:", status, result.playerCount ?? "");
+    return res.json({ status, playerCount: result.playerCount });
+  } catch {
+    return res.status(500).json({ status: "failed" });
+  }
+});
+
 module.exports = router;

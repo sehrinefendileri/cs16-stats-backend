@@ -30,9 +30,12 @@ try {
     throw new Error("Geçersiz veritabanı bağlantı protokolü.");
   }
 
-  databaseHost = databaseUrl.hostname.toLowerCase();
+  if (NODE_ENV !== "production" && databaseUrl.search) {
+    throw new Error("Yerel bağlantıda ek URL parametreleri kullanılamaz.");
+  }
+  databaseHost = databaseUrl.hostname.toLowerCase().replace(/^\[|\]$/g, "");
 } catch (err) {
-  throw new Error(`DATABASE_URL geçersiz: ${err.message}`);
+  throw new Error("DATABASE_URL geçersiz.");
 }
 
 // --------------------------------------------------
